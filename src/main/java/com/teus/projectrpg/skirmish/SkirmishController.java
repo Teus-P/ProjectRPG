@@ -2,16 +2,10 @@ package com.teus.projectrpg.skirmish;
 
 import com.teus.projectrpg.character.dto.SkirmishCharacterDto;
 import com.teus.projectrpg.condition.dto.ConditionDto;
-import com.teus.projectrpg.skirmish.dto.AddConditionsDto;
-import com.teus.projectrpg.skirmish.dto.AttackResultDto;
-import com.teus.projectrpg.skirmish.dto.AttackTestRequestDto;
-import com.teus.projectrpg.skirmish.dto.AttackTestResultDto;
-import com.teus.projectrpg.skirmish.dto.DefenderOptionDto;
-import com.teus.projectrpg.skirmish.dto.EndTurnCheckDto;
-import com.teus.projectrpg.skirmish.dto.ReceivedDamageDto;
-import com.teus.projectrpg.skirmish.dto.SkirmishGroupDto;
+import com.teus.projectrpg.skirmish.dto.*;
 import com.teus.projectrpg.skirmish.service.SkirmishGroupService;
 import com.teus.projectrpg.skirmish.service.SkirmishService;
+import com.teus.projectrpg.skirmish.service.SkirmishSettings;
 import com.teus.projectrpg.weapon.dto.WeaponDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -20,6 +14,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.util.List;
 import java.util.Map;
 
@@ -29,6 +25,7 @@ public class SkirmishController {
 
     private final SkirmishService skirmishService;
     private final SkirmishGroupService skirmishGroupService;
+    private final SkirmishSettings skirmishSettings;
 
     @PostMapping("/endTurnCheck")
     public EndTurnCheckDto endTurnCheck(@RequestBody EndTurnCheckDto endTurnCheck) {
@@ -137,4 +134,17 @@ public class SkirmishController {
         }
     }
 
+    @GetMapping("/advantageMode")
+    public AdvantageModeDto advantageMode() {
+        return new AdvantageModeDto(this.skirmishSettings.getAdvantageMode());
+    }
+
+    @PostMapping("/advantageMode")
+    public AdvantageModeDto changeAdvantageMode(@RequestBody AdvantageModeDto request) {
+        if (request.mode() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Advantage mode is required");
+        }
+        this.skirmishSettings.setAdvantageMode(request.mode());
+        return request;
+    }
 }

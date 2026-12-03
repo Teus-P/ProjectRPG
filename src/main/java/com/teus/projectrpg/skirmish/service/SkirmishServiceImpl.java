@@ -23,6 +23,7 @@ import com.teus.projectrpg.skirmish.dto.DefenderOptionDto;
 import com.teus.projectrpg.skirmish.dto.EndTurnCheckDto;
 import com.teus.projectrpg.skirmish.dto.ReceivedDamageDto;
 import com.teus.projectrpg.skirmish.dto.TestDto;
+import com.teus.projectrpg.skirmish.type.AdvantageMode;
 import com.teus.projectrpg.skirmish.type.DamageMode;
 import com.teus.projectrpg.weapon.dto.WeaponDto;
 import com.teus.projectrpg.weapon.entity.WeaponEntity;
@@ -52,6 +53,7 @@ public class SkirmishServiceImpl implements SkirmishService {
     private final ShieldDamageService shieldDamageService;
     private final WeaponRepository weaponRepository;
     private final WeaponMapper weaponMapper;
+    private final SkirmishSettings skirmishSettings;
 
     private static final String UNARMED = "UNARMED";
 
@@ -303,7 +305,7 @@ public class SkirmishServiceImpl implements SkirmishService {
         finalDamage = Math.max(finalDamage, 1);
 
         character.setCurrentWounds(character.getCurrentWounds() - finalDamage);
-        character.setAdvantage(0);
+        this.loseAdvantage(character);
 
         if (character.getCurrentWounds() <= 0) {
             character.setIsDead(true);
@@ -478,7 +480,7 @@ public class SkirmishServiceImpl implements SkirmishService {
                         "The target cannot defend with " + request.getDefenderSkill()));
         AttackTestResolver.Participant defenderSide = new AttackTestResolver.Participant(
                 chosen.characteristicType() == null ? chosen.skillType() : null,
-                chosen.characteristicType(), chosen.value(), target.getAdvantage(),
+                chosen.characteristicType(), chosen.value(), this.advantageOf(target),
                 request.getDefenderModifier(), request.getDefenderRoll());
         return attackTestResolver.resolveMelee(attackerSide, defenderSide, options);
     }
@@ -526,10 +528,10 @@ public class SkirmishServiceImpl implements SkirmishService {
                 : skillService.getSkillByType(character.getCharacter().getSkills(), skillType);
         if (skill.isPresent()) {
             return new AttackTestResolver.Participant(skillType, null, skill.get().getValue(),
-                    character.getAdvantage(), modifier, roll);
+                    this.advantageOf(character), modifier, roll);
         }
         return new AttackTestResolver.Participant(null, fallback, character.getCharacteristicValueByType(fallback),
-                character.getAdvantage(), modifier, roll);
+                this.advantageOf(character), modifier, roll);
     }
 
     private WeaponEntity findAttackWeapon(SkirmishCharacterEntity attacker, Long weaponId) {
@@ -551,10 +553,10 @@ public class SkirmishServiceImpl implements SkirmishService {
         if (isUndamaging) {
             if (finalDamage > 0) {
                 character.setCurrentWounds(character.getCurrentWounds() - finalDamage);
-                character.setAdvantage(0);
+                this.loseAdvantage(character);
             } else {
                 if (receivedDamage.getIsLosingTest()) {
-                    character.setAdvantage(0);
+                    this.loseAdvantage(character);
                 }
             }
         } else {
@@ -563,7 +565,7 @@ public class SkirmishServiceImpl implements SkirmishService {
             } else {
                 character.setCurrentWounds(character.getCurrentWounds() - 1);
             }
-            character.setAdvantage(0);
+            this.loseAdvantage(character);
         }
 
         if (receivedDamage.getIsSuddenDeath()) {
@@ -671,6 +673,16 @@ public class SkirmishServiceImpl implements SkirmishService {
                 this.checkIfProne(character);
             }
             skirmishCharacterService.saveDto(skirmishCharacterMapper.toDto(character, characterContext));
+        }
+    }
+
+    private int advantageOf(SkirmishCharacterEntity character) {
+        return skirmishSettings.getAdvantageMode() == AdvantageMode.CHARACTER ? character.getAdvantage() : 0;
+    }
+
+    private void loseAdvantage(SkirmishCharacterEntity character) {
+        if (skirmishSettings.getAdvantageMode() == AdvantageMode.CHARACTER) {
+            character.setAdvantage(0);
         }
     }
 

@@ -2,22 +2,27 @@ package com.teus.projectrpg.skirmish;
 
 import com.teus.projectrpg.characteristic.type.CharacteristicType;
 import com.teus.projectrpg.skill.type.SkillType;
+import com.teus.projectrpg.skirmish.dto.AdvantageModeDto;
 import com.teus.projectrpg.skirmish.dto.AttackTestRequestDto;
 import com.teus.projectrpg.skirmish.dto.AttackTestResultDto;
 import com.teus.projectrpg.skirmish.dto.DefenderOptionDto;
 import com.teus.projectrpg.skirmish.service.SkirmishGroupService;
 import com.teus.projectrpg.skirmish.service.SkirmishService;
+import com.teus.projectrpg.skirmish.service.SkirmishSettings;
+import com.teus.projectrpg.skirmish.type.AdvantageMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ExtendWith(MockitoExtension.class)
 class SkirmishControllerTest {
@@ -27,6 +32,9 @@ class SkirmishControllerTest {
 
     @Mock
     private SkirmishGroupService skirmishGroupService;
+
+    @Mock
+    private SkirmishSettings skirmishSettings;
 
     @InjectMocks
     private SkirmishController skirmishController;
@@ -53,5 +61,29 @@ class SkirmishControllerTest {
 
         assertEquals(expected, result);
         Mockito.verify(skirmishService).findDefenderOptions(2L);
+    }
+
+    @Test
+    void advantageMode_returnsTheCurrentMode() {
+        Mockito.when(skirmishSettings.getAdvantageMode()).thenReturn(AdvantageMode.GROUP);
+
+        assertEquals(new AdvantageModeDto(AdvantageMode.GROUP), skirmishController.advantageMode());
+    }
+
+    @Test
+    void changeAdvantageMode_setsTheModeAndReturnsIt() {
+        AdvantageModeDto request = new AdvantageModeDto(AdvantageMode.GROUP);
+
+        AdvantageModeDto result = skirmishController.changeAdvantageMode(request);
+
+        assertEquals(request, result);
+        Mockito.verify(skirmishSettings).setAdvantageMode(AdvantageMode.GROUP);
+    }
+
+    @Test
+    void changeAdvantageMode_rejectsAMissingMode() {
+        assertThrows(ResponseStatusException.class,
+                () -> skirmishController.changeAdvantageMode(new AdvantageModeDto(null)));
+        Mockito.verifyNoInteractions(skirmishSettings);
     }
 }

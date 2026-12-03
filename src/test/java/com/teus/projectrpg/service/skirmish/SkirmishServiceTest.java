@@ -19,6 +19,8 @@ import com.teus.projectrpg.skirmish.dto.AttackTestRequestDto;
 import com.teus.projectrpg.skirmish.dto.AttackTestResultDto;
 import com.teus.projectrpg.skirmish.dto.DefenderOptionDto;
 import com.teus.projectrpg.skirmish.dto.ShieldChangeDto;
+import com.teus.projectrpg.skirmish.service.SkirmishSettings;
+import com.teus.projectrpg.skirmish.type.AdvantageMode;
 import com.teus.projectrpg.skirmish.type.AttackTestOutcome;
 import com.teus.projectrpg.skirmish.type.DamageMode;
 import com.teus.projectrpg.weapon.entity.WeaponEntity;
@@ -33,6 +35,7 @@ import com.teus.projectrpg.skirmish.dto.EndTurnCheckDto;
 import com.teus.projectrpg.skirmish.dto.ReceivedDamageDto;
 import com.teus.projectrpg.skirmish.dto.TestDto;
 import com.teus.projectrpg.skirmish.service.SkirmishServiceImpl;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -50,6 +53,9 @@ class SkirmishServiceTest {
 
     @Autowired
     private SkirmishServiceImpl skirmishService;
+
+    @Autowired
+    private SkirmishSettings skirmishSettings;
 
     @Autowired
     private SkirmishCharacterMapper skirmishCharacterMapper;
@@ -72,6 +78,11 @@ class SkirmishServiceTest {
         test.setModifier(0);
         test.setFeasible(true);
         return test;
+    }
+
+    @AfterEach
+    void resetAdvantageMode() {
+        skirmishSettings.setAdvantageMode(AdvantageMode.CHARACTER);
     }
 
     @BeforeEach
@@ -842,6 +853,92 @@ class SkirmishServiceTest {
 
         assertThrows(ResponseStatusException.class, () -> skirmishService.resolveAttackTest(unknownDefence));
         assertThrows(ResponseStatusException.class, () -> skirmishService.resolveAttackTest(withoutWeapon));
+    }
+
+    @Test
+    void resolveAttackTest_characterMode_addsTheAdvantageOfBothSides() {
+        SkirmishCharacterEntity attacker = this.createSkirmishCharacterTestList().getFirst();
+        attacker.setId(1L);
+        attacker.setAdvantage(2);
+        SkirmishCharacterEntity target = this.createSkirmishCharacterTestList().getFirst();
+        target.setId(2L);
+        target.setAdvantage(1);
+        addTestWeapon(attacker, groupedWeapon(10L, WeaponGroupType.FENCING));
+        addTestSkill(attacker, SkillType.MELEE_FENCING, 55);
+        mockFindSkirmishCharacterById(attacker);
+        mockFindSkirmishCharacterById(target);
+
+        AttackTestResultDto result = skirmishService.resolveAttackTest(attackTestRequest(10L, 30, 50));
+
+        assertEquals(20, result.getAttacker().advantageBonus());
+        assertEquals(55 + 20, result.getAttacker().target());
+        assertEquals(10, result.getDefender().advantageBonus());
+        assertEquals(40 + 10, result.getDefender().target());
+    }
+
+    @Test
+    void resolveAttackTest_groupMode_ignoresTheAdvantageOfBothSides() {
+        skirmishSettings.setAdvantageMode(AdvantageMode.GROUP);
+        SkirmishCharacterEntity attacker = this.createSkirmishCharacterTestList().getFirst();
+        attacker.setId(1L);
+        attacker.setAdvantage(2);
+        SkirmishCharacterEntity target = this.createSkirmishCharacterTestList().getFirst();
+        target.setId(2L);
+        target.setAdvantage(1);
+        addTestWeapon(attacker, groupedWeapon(10L, WeaponGroupType.FENCING));
+        addTestSkill(attacker, SkillType.MELEE_FENCING, 55);
+        mockFindSkirmishCharacterById(attacker);
+        mockFindSkirmishCharacterById(target);
+
+        AttackTestResultDto result = skirmishService.resolveAttackTest(attackTestRequest(10L, 30, 50));
+
+        assertEquals(0, result.getAttacker().advantageBonus());
+        assertEquals(55, result.getAttacker().target());
+        assertEquals(0, result.getDefender().advantageBonus());
+        assertEquals(40, result.getDefender().target());
+        assertEquals(-1, result.getDefender().successLevel());
+    }
+
+    @Test
+    void receiveDamage_groupMode_dontRemoveAdvantages() {
+        skirmishSettings.setAdvantageMode(AdvantageMode.GROUP);
+        SkirmishCharacterEntity character = this.createSkirmishCharacterTestList().getFirst();
+        character.setAdvantage(2);
+        ReceivedDamageDto receivedDamageDto = new ReceivedDamageDto();
+        receivedDamageDto.setDamage(10);
+        receivedDamageDto.setCharacterId(character.getId());
+        receivedDamageDto.setBodyLocalization(BodyLocalizationType.BODY);
+        receivedDamageDto.setIsWeaponUndamaging(false);
+        receivedDamageDto.setIsLosingTest(true);
+        receivedDamageDto.setIsSuddenDeath(true);
+        receivedDamageDto.setIsIgnoringArmor(false);
+        mockFindSkirmishCharacterById(character);
+
+        skirmishService.receiveDamage(receivedDamageDto);
+
+        assertEquals(6, character.getCurrentWounds());
+        assertEquals(2, character.getAdvantage());
+    }
+
+    @Test
+    void receiveDamage_groupMode_undamagingWeaponLosingTestKeepsAdvantages() {
+        skirmishSettings.setAdvantageMode(AdvantageMode.GROUP);
+        SkirmishCharacterEntity character = this.createSkirmishCharacterTestList().getFirst();
+        character.setAdvantage(2);
+        ReceivedDamageDto receivedDamageDto = new ReceivedDamageDto();
+        receivedDamageDto.setDamage(4);
+        receivedDamageDto.setCharacterId(character.getId());
+        receivedDamageDto.setBodyLocalization(BodyLocalizationType.BODY);
+        receivedDamageDto.setIsWeaponUndamaging(true);
+        receivedDamageDto.setIsLosingTest(true);
+        receivedDamageDto.setIsSuddenDeath(true);
+        receivedDamageDto.setIsIgnoringArmor(false);
+        mockFindSkirmishCharacterById(character);
+
+        skirmishService.receiveDamage(receivedDamageDto);
+
+        assertEquals(10, character.getCurrentWounds());
+        assertEquals(2, character.getAdvantage());
     }
 
     private AttackTestRequestDto attackTestRequest(Long weaponId, Integer attackerRoll, Integer defenderRoll) {
